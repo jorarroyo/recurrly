@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Text, View, Pressable, Image } from 'react-native'
 import { SafeAreaView as RNSafeAreaView } from "react-native-safe-area-context";
 import { styled } from "nativewind";
@@ -8,9 +9,16 @@ const SafeAreaView = styled(RNSafeAreaView);
 const Settings = () => {
     const { signOut } = useClerk();
     const { user } = useUser();
+    const [signOutError, setSignOutError] = useState<string>();
 
     const handleSignOut = async () => {
-        await signOut();
+        setSignOutError(undefined);
+        try {
+            // Clerk completes sign-out locally when offline; only genuine failures reject.
+            await signOut();
+        } catch {
+            setSignOutError("We couldn't sign you out. Please try again.");
+        }
     };
 
     const displayName = user?.firstName || user?.fullName || user?.emailAddresses[0]?.emailAddress || 'User';
@@ -54,6 +62,10 @@ const Settings = () => {
                     </View>
                 </View>
             </View>
+
+            {!!signOutError && (
+                <Text className="auth-error mb-3" accessibilityLiveRegion="polite">{signOutError}</Text>
+            )}
 
             {/* Sign Out Button */}
             <Pressable

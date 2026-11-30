@@ -20,8 +20,11 @@ const SignIn = () => {
     const [errors, setErrors] = useState<Errors>({});
     const [loading, setLoading] = useState(false);
     const [step, setStep] = useState<Step>('credentials');
+    const [mfaMethod, setMfaMethod] = useState<'email_code' | 'totp'>('email_code');
 
     const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+    /** Bumped when leaving a code step so stale in-flight verifications are ignored. */
+    const flowId = useRef(0);
 
     const setFieldError = (field: keyof Errors, message?: string) =>
         setErrors((prev) => ({ ...prev, [field]: message, form: undefined }));
@@ -51,10 +54,19 @@ const SignIn = () => {
             return;
         }
         if (signIn.status === 'needs_second_factor' || signIn.status === 'needs_client_trust') {
-            const { error } = await signIn.mfa.sendEmailCode();
-            if (error) return applyError(error);
-            setStep('mfa');
-            return;
+            const strategies = signIn.supportedSecondFactors?.map((f) => f.strategy) ?? [];
+            if (strategies.includes('email_code')) {
+                const { error } = await signIn.mfa.sendEmailCode();
+                if (error) return applyError(error);
+                setMfaMethod('email_code');
+                setStep('mfa');
+                return;
+            }
+            if (strategies.includes('totp')) {
+                setMfaMethod('totp');
+                setStep('mfa');
+                return;
+            }
         }
         setErrors({ form: "We couldn't finish signing you in. Please try again." });
     };
@@ -76,7 +88,9 @@ const SignIn = () => {
 
     const handleMfa = (code: string) => run(async () => {
         if (!signIn) return;
-        const { error } = await signIn.mfa.verifyEmailCode({ code });
+        const { error } = mfaMethod === 'totp'
+            ? await signIn.mfa.verifyTOTP({ code })
+            : await signIn.mfa.verifyEmailCode({ code });
         if (error) return applyError(error);
         await continueAfterFirstFactor();
     });
@@ -98,7 +112,9 @@ const SignIn = () => {
 
     const handleResetCode = (code: string) => run(async () => {
         if (!signIn) return;
+        const id = flowId.current;
         const { error } = await signIn.resetPasswordEmailCode.verifyCode({ code });
+        if (id !== flowId.current) return;
         if (error) return applyError(error);
         setStep('reset-password');
     });
@@ -116,6 +132,7 @@ const SignIn = () => {
     };
 
     const backToCredentials = () => {
+        flowId.current += 1;
         setErrors({});
         setNewPassword('');
         setStep('credentials');
@@ -126,7 +143,7 @@ const SignIn = () => {
         return (
             <AuthShell
                 title={isReset ? 'Reset your password' : 'Confirm it’s you'}
-                subtitle={isReset ? 'Enter the code we emailed you to choose a new password' : 'For your security, verify this sign-in with the code we emailed you'}
+                subtitle={isReset ? 'Enter the code we emailed you to choose a new password' : mfaMethod === 'totp' ? 'Enter the code from your authenticator app' : 'For your security, verify this sign-in with the code we emailed you'}
             >
                 <CodeVerification
                     email={emailAddress.trim()}
@@ -135,7 +152,7 @@ const SignIn = () => {
                     submitLabel={isReset ? 'Continue' : 'Verify and sign in'}
                     onSubmit={isReset ? handleResetCode : handleMfa}
                     onResend={async () => {
-                        if (!signIn) return;
+                        if (!signIn || (!isReset && mfaMethod === 'totp')) return;
                         const { error } = isReset
                             ? await signIn.resetPasswordEmailCode.sendCode()
                             : await signIn.mfa.sendEmailCode();

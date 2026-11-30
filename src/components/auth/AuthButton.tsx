@@ -19,6 +19,7 @@ const AuthButton = ({ title, onPress, loading, disabled, variant = 'primary' }: 
             onPress={onPress}
             disabled={isDisabled}
             accessibilityRole="button"
+            accessibilityLabel={title}
             accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
             className={clsx(
                 primary ? 'auth-button' : 'auth-secondary-button',

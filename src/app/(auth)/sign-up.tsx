@@ -19,6 +19,8 @@ const SignUp = () => {
     const [errors, setErrors] = useState<Errors>({});
     const [loading, setLoading] = useState(false);
     const [step, setStep] = useState<'form' | 'verify'>('form');
+    /** Email actually sent to Clerk; the input may change while the request is pending. */
+    const [submittedEmail, setSubmittedEmail] = useState('');
 
     const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
     const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -39,10 +41,11 @@ const SignUp = () => {
         setErrors(next);
         if (next.emailAddress || next.password || !signUp) return;
 
+        const email = emailAddress.trim();
         setLoading(true);
         try {
             const { error } = await signUp.password({
-                emailAddress: emailAddress.trim(),
+                emailAddress: email,
                 password,
                 ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
             });
@@ -51,6 +54,7 @@ const SignUp = () => {
             const { error: sendError } = await signUp.verifications.sendEmailCode();
             if (sendError) return applyError(sendError);
 
+            setSubmittedEmail(email);
             setStep('verify');
         } catch (e) {
             applyError(e);
@@ -91,7 +95,7 @@ const SignUp = () => {
         return (
             <AuthShell title="Check your inbox" subtitle="Confirm your email to secure your account">
                 <CodeVerification
-                    email={emailAddress.trim()}
+                    email={submittedEmail}
                     error={errors.code ?? errors.form}
                     loading={loading}
                     submitLabel="Verify and create account"
