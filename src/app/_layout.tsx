@@ -1,10 +1,12 @@
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
-import { ClerkProvider, useAuth } from "@clerk/expo";
+import { ClerkProvider, useAuth, useUser } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
+import { PostHogProvider } from "posthog-react-native";
 import '@/global.css';
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { posthog } from "@/lib/posthog";
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -21,6 +23,9 @@ SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
     const { isLoaded: authLoaded, isSignedIn } = useAuth();
+    const { isLoaded: userLoaded, user } = useUser();
+    const identifiedUserId = useRef<string | null | undefined>(undefined);
+    const pathname = usePathname();
     const [fontsLoaded, fontError] = useFonts({
         'PlusJakartaSans-Regular': require('../../assets/fonts/PlusJakartaSans-Regular.ttf'),
         'PlusJakartaSans-Bold': require('../../assets/fonts/PlusJakartaSans-Bold.ttf'),
@@ -38,6 +43,34 @@ function RootNavigator() {
             SplashScreen.hideAsync();
         }
     }, [ready]);
+
+    useEffect(() => {
+        if (!authLoaded || !userLoaded) return;
+
+        if (isSignedIn && user?.id) {
+            if (identifiedUserId.current !== user.id) {
+                posthog?.identify(user.id, {
+                    ...(user.primaryEmailAddress?.emailAddress
+                        ? { email: user.primaryEmailAddress.emailAddress }
+                        : {}),
+                    ...(user.firstName ? { first_name: user.firstName } : {}),
+                    ...(user.lastName ? { last_name: user.lastName } : {}),
+                });
+                posthog?.logger.info("authenticated_session_identified");
+                identifiedUserId.current = user.id;
+            }
+            return;
+        }
+
+        if (identifiedUserId.current) {
+            posthog?.reset();
+        }
+        identifiedUserId.current = null;
+    }, [authLoaded, isSignedIn, user, userLoaded]);
+
+    useEffect(() => {
+        posthog?.screen(pathname);
+    }, [pathname]);
 
     if (!ready) {
         return null;
@@ -58,9 +91,13 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+    const navigator = <RootNavigator />;
+
     return (
         <ClerkProvider publishableKey={publishableKey!} tokenCache={tokenCache}>
-            <RootNavigator />
+            {posthog ? (
+                <PostHogProvider client={posthog}>{navigator}</PostHogProvider>
+            ) : navigator}
         </ClerkProvider>
     );
 }

@@ -12,6 +12,7 @@ import UpcomingSubscriptionCard from "@/components/UpcomingSubscriptionCard";
 import SubscriptionCard from "@/components/SubscriptionCard";
 import { useState } from "react";
 import { useUser } from "@clerk/expo";
+import { posthog } from "@/lib/posthog";
 
 const SafeAreaView = styled(RNSafeAreaView);
 
@@ -20,6 +21,14 @@ export default function App() {
     const { user } = useUser();
     const displayName = user?.firstName || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || HOME_USER.name;
     const avatarSource = user?.hasImage ? { uri: user.imageUrl } : images.avatar;
+
+    const handleSubscriptionPress = (subscriptionId: string) => {
+        const isExpanding = expandedSubscriptionId !== subscriptionId;
+
+        posthog?.capture('subscription_details_toggled', { is_expanding: isExpanding });
+        posthog?.logger.info("subscription_details_toggled", { is_expanding: isExpanding });
+        setExpandedSubscriptionId(isExpanding ? subscriptionId : null);
+    };
 
     return (
         <SafeAreaView className="flex-1 bg-background p-5">
@@ -70,8 +79,7 @@ export default function App() {
                     <SubscriptionCard
                         {...item}
                         expanded={expandedSubscriptionId === item.id}
-                        onPress={() => setExpandedSubscriptionId((currentId) =>
-                            (currentId === item.id ? null : item.id))}
+                        onPress={() => handleSubscriptionPress(item.id)}
                     />
                 )}
                 extraData={expandedSubscriptionId}

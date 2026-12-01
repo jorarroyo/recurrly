@@ -4,6 +4,7 @@ import { SafeAreaView as RNSafeAreaView } from "react-native-safe-area-context";
 import { styled } from "nativewind";
 import { useClerk, useUser } from '@clerk/expo';
 import images from '@/constants/images';
+import { posthog } from '@/lib/posthog';
 const SafeAreaView = styled(RNSafeAreaView);
 
 const Settings = () => {
@@ -14,6 +15,7 @@ const Settings = () => {
     const handleSignOut = async () => {
         setSignOutError(undefined);
         try {
+            posthog?.capture('user_sign_out_requested');
             // Clerk completes sign-out locally when offline; only genuine failures reject.
             await signOut();
         } catch {
