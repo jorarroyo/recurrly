@@ -13,6 +13,7 @@ import clsx from "clsx";
 import dayjs from "dayjs";
 import { icons } from "@/constants/icons";
 import { colors } from "@/constants/theme";
+import { posthog } from "@/lib/posthog";
 
 const FREQUENCIES = ["Monthly", "Yearly"] as const;
 type Frequency = (typeof FREQUENCIES)[number];
@@ -91,6 +92,14 @@ const CreateSubscriptionModal = ({ visible, onClose, onCreate }: CreateSubscript
         };
 
         onCreate(subscription);
+
+        posthog?.capture('subscription_created', {
+            subscription_name: name.trim(),
+            subscription_price: parsedPrice,
+            subscription_frequency: frequency,
+            subscription_category: category,
+        });
+
         handleClose();
     };
 
